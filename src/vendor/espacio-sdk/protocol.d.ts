@@ -15,10 +15,12 @@ export declare const METHOD: {
   readonly UI_NOTIFY: 'ui.notify'
   readonly NOTIFICAR: 'notificar'
   readonly ACTIVIDAD: 'actividad'
+  readonly ESPEJO: 'espejo'
 }
 export declare const EVENT: {
   readonly SESSION_CHANGED: 'session-changed'
   readonly THEME_CHANGED: 'theme-changed'
+  readonly POD_CHANGED: 'pod-changed'
 }
 export declare const THEME_VARIABLES: readonly string[]
 export declare const MAX_RESPONSE_BYTES: number

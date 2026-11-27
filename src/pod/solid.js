@@ -58,6 +58,35 @@ export function anotarActividad(tipo, n = 1) {
   espacio()?.actividad?.({ tipo, n }).catch(() => {});
 }
 
+// Copia local del pod que guarda espacio (ADR-040 de espacio, SDK 0.5.0).
+// Suelta en la web, o con un shell anterior, no hay copia: todo devuelve null
+// (o no hace nada) y la app lee del pod como siempre.
+export async function leerDelEspejo(url) {
+  try {
+    return (await espacio()?.espejo?.leer(url)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function leerTodoDelEspejo(url) {
+  try {
+    return (await espacio()?.espejo?.leerTodo(url)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Lo que la app tiene abierto: espacio lo vigila en el pod y avisa al cambiar.
+export function vigilarEnPod(urls) {
+  espacio()?.espejo?.vigilar(urls).catch(() => {});
+}
+
+// `pod-changed`: URLs del pod que cambiaron (por espacio, Claude u otro equipo).
+export function alCambiarPod(fn) {
+  return espacio()?.on('pod-changed', ({ urls }) => fn(urls)) ?? (() => {});
+}
+
 // window.confirm no funciona en el iframe de espacio (no tiene allow-modals):
 // devuelve null sin avisar, que es peor que un error.
 export async function confirmar(message, { title, confirmLabel = 'Borrar' } = {}) {

@@ -151,6 +151,32 @@ function Vault({ raices, sesion }) {
     };
   }, [recargarArbol]);
 
+  // Avisos de espacio (lo que escribe Claude, otra app u otro equipo): se
+  // relistan las carpetas tocadas que están a la vista y se reindexa lo que
+  // cambió, sin esperar a volver a la ventana.
+  const { refrescar } = indice;
+  useEffect(
+    () =>
+      vault.alCambiar((rutas) => {
+        refrescar(rutas);
+        const tocadas = new Set();
+        for (const r of rutas) {
+          // La carpeta de la nota y sus antepasadas (una carpeta nueva aparece en su madre).
+          const partes = r.split('/').slice(0, -1);
+          for (let i = 0; i <= partes.length; i++) tocadas.add(i ? `${partes.slice(0, i).join('/')}/` : '');
+        }
+        for (const c of tocadas) if (contenidosRef.current.has(c)) cargarCarpeta(c);
+      }),
+    [vault, refrescar, cargarCarpeta]
+  );
+
+  // Lo que espacio vigila en el pod para avisar al instante: la nota abierta y
+  // las carpetas a la vista (sus notas nuevas o borradas).
+  useEffect(() => {
+    vault.vigilar([...(actual ? [actual] : []), '', ...[...expandidas].slice(0, 15)]);
+  }, [vault, actual, expandidas]);
+  useEffect(() => () => vault.vigilar([]), [vault]);
+
   // Atajos de la app (la lista está en Atajos.jsx). Se atrapan en la fase de
   // captura para ganarle al editor, que tiene sus propios Mod-G y Mod-/.
   const atajo = useRef(null);

@@ -67,50 +67,103 @@ export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear
       });
   }, [base, ruta]);
 
+  // Texto que cambió fuera mientras la nota está abierta (ver Editor).
+  const [externo, setExterno] = useState(null);
+
+  // Lo que hay en el pod (o en la copia de espacio) cambió. Si aquí no hay
+  // nada sin sincronizar se muestra sin más; si lo hay, no se toca: el
+  // guardado compara textos y avisa el conflicto si de verdad lo es.
+  const aplicarExterno = useCallback(
+    (nota) => {
+      if (descartada.current) return;
+      if (!nota) {
+        if (!sucia.current) setCarga({ estado: 'no-existe' });
+        return;
+      }
+      if (sucia.current || enviando.current != null || estadoRef.current === 'conflicto') return;
+      etag.current = nota.etag;
+      original.current = nota.texto;
+      if (nota.texto === texto.current) return;
+      texto.current = nota.texto;
+      actualizar(ruta, nota.texto);
+      setExterno((e) => ({ texto: nota.texto, version: (e?.version ?? 0) + 1 }));
+    },
+    [ruta, actualizar]
+  );
+
   useEffect(() => {
     let cancelado = false;
-    vault
-      .leerNota(ruta)
-      .then((nota) => {
-        if (cancelado) return;
-        if (!nota) return setCarga({ estado: 'no-existe' });
-        const borrador = leerBorrador(base, ruta);
-        etag.current = nota.etag;
-        texto.current = nota.texto;
-        original.current = nota.texto;
-        if (borrador && borrador.texto !== nota.texto) {
-          // Quedaron cambios sin sincronizar de la vez anterior.
-          texto.current = borrador.texto;
-          sucia.current = true;
-          // Si se cerró con un guardado en vuelo y ese guardado llegó, el pod
-          // tiene lo enviado: no es un cambio de otro lado. Los borradores
-          // viejos no guardan el texto original: ahí se cae al ETag, ya en
-          // forma fuerte (antes podía quedar guardado con W/).
-          const desde =
-            borrador.enviando === nota.texto
-              ? nota.texto
-              : (borrador.original ??
-                (!borrador.etag || etagFuerte(borrador.etag) === nota.etag ? nota.texto : null));
-          if (hayConflicto({ enPod: nota.texto, base: desde, mio: borrador.texto })) {
-            // …y el pod cambió desde otro lado mientras tanto.
-            setConflictoDeBorrador(true);
-            setEstado('conflicto');
-          } else {
-            setEstado('local');
-            tSincronizar.current = setTimeout(() => guardarRef.current(), 1000);
-          }
-        } else if (borrador) {
-          borrarBorrador(base, ruta);
+
+    function abrir(nota) {
+      const borrador = leerBorrador(base, ruta);
+      etag.current = nota.etag;
+      texto.current = nota.texto;
+      original.current = nota.texto;
+      if (borrador && borrador.texto !== nota.texto) {
+        // Quedaron cambios sin sincronizar de la vez anterior.
+        texto.current = borrador.texto;
+        sucia.current = true;
+        // Si se cerró con un guardado en vuelo y ese guardado llegó, el pod
+        // tiene lo enviado: no es un cambio de otro lado. Los borradores
+        // viejos no guardan el texto original: ahí se cae al ETag, ya en
+        // forma fuerte (antes podía quedar guardado con W/).
+        const desde =
+          borrador.enviando === nota.texto
+            ? nota.texto
+            : (borrador.original ??
+              (!borrador.etag || etagFuerte(borrador.etag) === nota.etag ? nota.texto : null));
+        if (hayConflicto({ enPod: nota.texto, base: desde, mio: borrador.texto })) {
+          // …y el pod cambió desde otro lado mientras tanto.
+          setConflictoDeBorrador(true);
+          setEstado('conflicto');
+        } else {
+          setEstado('local');
+          tSincronizar.current = setTimeout(() => guardarRef.current(), 1000);
         }
-        // Puede haber cambiado desde que se indexó.
-        actualizar(ruta, texto.current);
-        setCarga({ estado: 'lista' });
-      })
-      .catch((err) => !cancelado && setCarga({ estado: 'error', error: err.message }));
+      } else if (borrador) {
+        borrarBorrador(base, ruta);
+      }
+      // Puede haber cambiado desde que se indexó.
+      actualizar(ruta, texto.current);
+      setCarga({ estado: 'lista' });
+    }
+
+    (async () => {
+      // Dentro de espacio la nota se muestra al tiro desde la copia local y
+      // después se confirma con el pod: si cambió, se actualiza sola.
+      const local = await vault.leerNotaLocal(ruta);
+      if (cancelado) return;
+      if (local) abrir(local);
+      try {
+        const enPod = await vault.leerNota(ruta);
+        if (cancelado) return;
+        if (!local) return enPod ? abrir(enPod) : setCarga({ estado: 'no-existe' });
+        aplicarExterno(enPod);
+      } catch (err) {
+        // Con la copia local a la vista, sin red se sigue trabajando.
+        if (!cancelado && !local) setCarga({ estado: 'error', error: err.message });
+      }
+    })();
     return () => {
       cancelado = true;
     };
+    // aplicarExterno cambia con ruta y actualizar, que ya están aquí.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vault, base, ruta, actualizar]);
+
+  // Avisos de espacio: esta nota cambió en el pod.
+  useEffect(
+    () =>
+      vault.alCambiar(async (rutas) => {
+        if (!rutas.includes(ruta)) return;
+        try {
+          aplicarExterno((await vault.leerNotaLocal(ruta)) ?? (await vault.leerNota(ruta)));
+        } catch {
+          /* sin red: llegará en el próximo aviso */
+        }
+      }),
+    [vault, ruta, aplicarExterno]
+  );
 
   const guardar = useCallback(
     ({ forzar = false } = {}) => {
@@ -251,7 +304,8 @@ export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear
     original.current = nota.texto;
     actualizar(ruta, nota.texto);
     setEstado('sincronizada');
-    // Vuelve a montar el editor con el texto del pod.
+    // Vuelve a montar el editor con el texto del pod (sin un externo viejo).
+    setExterno(null);
     setCarga({ estado: 'lista', version: Date.now() });
   }
 
@@ -298,6 +352,7 @@ export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear
         <Editor
           key={carga.version ?? 0}
           texto={texto.current}
+          externo={externo}
           ruta={ruta}
           rutas={indice.rutas}
           resolver={indice.resolver}

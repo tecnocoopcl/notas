@@ -49,6 +49,12 @@ export interface Espacio {
    * este equipo y alimentan lo que Inicio muestra del día.
    */
   actividad(options: { tipo: string; n?: number }): Promise<void>
+  /** Copia local del pod que guarda el shell (ADR-040). Desde SDK 0.5.0. */
+  espejo: {
+    leer(url: string): Promise<{ texto: string; etag: string | null } | null>
+    leerTodo(url: string): Promise<{ url: string; texto: string; etag: string | null }[] | null>
+    vigilar(urls: string[]): Promise<void>
+  }
   /**
    * `theme-changed` llega al conectar y cada vez que el socio cambia el tema; la
    * SDK ya lo aplicó al documento (ver `applyTheme`). Quien se suscribe tarde
@@ -56,6 +62,8 @@ export interface Espacio {
    */
   on(event: 'session-changed', callback: (value: unknown) => void): () => void
   on(event: 'theme-changed', callback: (value: EspacioTheme) => void): () => void
+  /** Cambió algo en el pod que la app puede leer. Desde SDK 0.5.0. */
+  on(event: 'pod-changed', callback: (value: { urls: string[] }) => void): () => void
 }
 
 /** El tema del socio en espacio (ADR-034). */

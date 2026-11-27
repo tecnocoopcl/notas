@@ -1,5 +1,5 @@
 import { createContainerAt, getContainedResourceUrlAll, getSolidDataset } from '@inrupt/solid-client';
-import { podFetch } from './solid';
+import { alCambiarPod, leerDelEspejo, leerTodoDelEspejo, podFetch, vigilarEnPod } from './solid';
 import { etagFuerte } from '../notas/sincronia';
 
 // Operaciones sobre el vault: una carpeta del pod (Documentos/) con
@@ -137,7 +137,44 @@ export function crearVault(raiz) {
     await borrarRecurso(desde);
   }
 
-  return { base, url, ruta, listar, listarTodo, leerNota, guardarNota, crearNota, crearCarpeta, borrar, renombrarNota };
+  // --- Copia local de espacio (si la hay) ---
+
+  // Una nota desde la copia del equipo: { texto, etag } o null si no hay copia.
+  async function leerNotaLocal(r) {
+    const nota = await leerDelEspejo(url(r));
+    return nota ? { texto: nota.texto, etag: etagFuerte(nota.etag) } : null;
+  }
+
+  // Todas las notas desde la copia del equipo: Map ruta → texto, o null.
+  async function leerTodoLocal() {
+    const todas = await leerTodoDelEspejo(base);
+    if (!todas) return null;
+    const notas = new Map();
+    for (const n of todas) {
+      if (!n.url.startsWith(base)) continue;
+      const r = ruta(n.url);
+      if (r.toLowerCase().endsWith(EXTENSION) && !r.split('/').some((s) => s.startsWith('.'))) notas.set(r, n.texto);
+    }
+    return notas;
+  }
+
+  // Rutas (notas y carpetas, estas con "/") que espacio vigila en el pod.
+  function vigilar(rutas) {
+    vigilarEnPod([...new Set(rutas)].map(url));
+  }
+
+  // fn(rutas): notas del vault que cambiaron en el pod.
+  function alCambiar(fn) {
+    return alCambiarPod((urls) => {
+      const rutas = urls.filter((u) => u.startsWith(base)).map(ruta);
+      if (rutas.length) fn(rutas);
+    });
+  }
+
+  return {
+    base, url, ruta, listar, listarTodo, leerNota, guardarNota, crearNota, crearCarpeta, borrar, renombrarNota,
+    leerNotaLocal, leerTodoLocal, vigilar, alCambiar,
+  };
 }
 
 // Configuración de la app (Aplicaciones/notas/config.json): última nota

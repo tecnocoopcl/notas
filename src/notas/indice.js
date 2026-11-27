@@ -35,6 +35,16 @@ export function useIndice(vault) {
     let cancelado = false;
     (async () => {
       try {
+        // Dentro de espacio, con la copia local del pod, el índice sale de ahí
+        // al instante; espacio la tiene al día y avisa lo que cambia
+        // (`refrescar`). Sin copia (suelta, o la primera vez) se lee del pod.
+        const locales = await vault.leerTodoLocal();
+        if (cancelado) return;
+        if (locales?.size) {
+          setEnlaces(new Map([...locales].map(([r, texto]) => [r, extraerEnlaces(texto, r)])));
+          setEstado({ cargando: false, leidas: locales.size, total: locales.size, error: null });
+          return;
+        }
         const rutas = await vault.listarTodo();
         if (cancelado) return;
         // Al recargar se conservan los enlaces ya conocidos mientras se releen.
@@ -101,6 +111,34 @@ export function useIndice(vault) {
     return lista;
   }, [enlaces, rutas]);
 
+  // Notas que cambiaron en el pod (aviso de espacio): se releen, de la copia
+  // local si la hay, y se aplican juntas. Las que ya no existen se quitan.
+  const refrescar = useCallback(
+    async (cambiadas) => {
+      const leidas = await Promise.all(
+        cambiadas
+          .filter((r) => r.toLowerCase().endsWith('.md'))
+          .map(async (r) => {
+            try {
+              return [r, (await vault.leerNotaLocal(r)) ?? (await vault.leerNota(r))];
+            } catch {
+              return [r, undefined]; // sin red: se deja como estaba
+            }
+          })
+      );
+      setEnlaces((m) => {
+        const nuevo = new Map(m);
+        for (const [r, nota] of leidas) {
+          if (nota === undefined) continue;
+          if (nota) nuevo.set(r, extraerEnlaces(nota.texto, r));
+          else nuevo.delete(r);
+        }
+        return nuevo;
+      });
+    },
+    [vault]
+  );
+
   const actualizar = useCallback((ruta, texto) => {
     setEnlaces((m) => new Map(m).set(ruta, extraerEnlaces(texto, ruta)));
   }, []);
@@ -130,5 +168,5 @@ export function useIndice(vault) {
     [aristas]
   );
 
-  return { rutas, aristas, estado, actualizar, quitar, renombrar, resolver, entrantes, recargar };
+  return { rutas, aristas, estado, actualizar, quitar, renombrar, resolver, entrantes, recargar, refrescar };
 }

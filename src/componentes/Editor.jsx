@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorView, basicSetup } from 'codemirror';
 import { keymap } from '@codemirror/view';
-import { Compartment, EditorState, Prec } from '@codemirror/state';
+import { Compartment, EditorState, Prec, Transaction } from '@codemirror/state';
 import { indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
@@ -21,6 +21,10 @@ import { vistaEnVivo } from './vivo';
 //
 // Al escribir "[[" sugiere las notas del vault. Ctrl/Cmd+clic sobre un
 // [[enlace]] lo sigue.
+//
+// `externo` ({ texto, version }) trae un texto que cambió fuera (otro equipo,
+// Claude): se aplica solo la parte distinta, sin perder cursor ni scroll, y no
+// se avisa como cambio propio.
 //
 // Con `vivo` (modo lectura) la nota se ve renderizada y se sigue pudiendo
 // editar (ver vivo.js); un clic en un enlace lo sigue. Cambiar de modo no
@@ -55,7 +59,7 @@ function enlaceEn(view, pos) {
   return null;
 }
 
-export function Editor({ texto, ruta, rutas, resolver, vivo = false, onChange, onSeguirEnlace }) {
+export function Editor({ texto, externo, ruta, rutas, resolver, vivo = false, onChange, onSeguirEnlace }) {
   const contenedor = useRef(null);
   const vista = useRef(null);
   const modoVivo = useRef(null);
@@ -108,7 +112,9 @@ export function Editor({ texto, ruta, rutas, resolver, vivo = false, onChange, o
             ])
           ),
           EditorView.updateListener.of((u) => {
-            if (u.docChanged) props.current.onChange(u.state.doc.toString());
+            if (!u.docChanged) return;
+            if (u.transactions.some((t) => t.annotation(Transaction.remote))) return;
+            props.current.onChange(u.state.doc.toString());
           }),
           EditorView.domEventHandlers({
             mousedown(e, v) {
@@ -138,6 +144,31 @@ export function Editor({ texto, ruta, rutas, resolver, vivo = false, onChange, o
       effects: modoVivo.current.reconfigure(vivo ? vistaEnVivo(() => props.current) : []),
     });
   }, [vivo]);
+
+  useEffect(() => {
+    const view = vista.current;
+    if (!view || externo == null) return;
+    const actual = view.state.doc.toString();
+    const nuevo = externo.texto;
+    if (actual === nuevo) return;
+    // Solo el tramo que cambió: lo de antes y lo de después queda igual, y con
+    // eso el cursor y el scroll.
+    let inicio = 0;
+    while (inicio < actual.length && inicio < nuevo.length && actual[inicio] === nuevo[inicio]) inicio++;
+    let fin = 0;
+    while (
+      fin < actual.length - inicio &&
+      fin < nuevo.length - inicio &&
+      actual[actual.length - 1 - fin] === nuevo[nuevo.length - 1 - fin]
+    )
+      fin++;
+    view.dispatch({
+      changes: { from: inicio, to: actual.length - fin, insert: nuevo.slice(inicio, nuevo.length - fin) },
+      annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+    });
+    // Solo la versión decide: el texto puede repetirse.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externo?.version]);
 
   return <div className="editor" ref={contenedor} />;
 }

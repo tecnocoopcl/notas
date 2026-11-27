@@ -223,6 +223,35 @@ export function buildApi(port, hello) {
      * Un shell anterior a la SDK 0.3.0 responde «método desconocido»: tolerarlo.
      */
     actividad: (options) => call(METHOD.ACTIVIDAD, options),
+    /**
+     * La copia local del pod que guarda el shell (ADR-040): leer de ahí es
+     * instantáneo. Es caché: para escribir, `fetch` con el ETag, como siempre.
+     * Devuelven null cuando el shell no tiene copia de esa URL; un shell
+     * anterior a la SDK 0.5.0 responde «método desconocido». En los dos casos
+     * la app lee del pod.
+     */
+    espejo: {
+      /** `{ texto, etag }` de un recurso, o null. */
+      leer: (url) => call(METHOD.ESPEJO, { op: 'leer', url }),
+      /** `[{ url, texto, etag }]` de todo lo que hay bajo un contenedor, o null. */
+      async leerTodo(url) {
+        const todos = []
+        let desde = 0
+        for (;;) {
+          const lote = await call(METHOD.ESPEJO, { op: 'leerTodo', url, desde })
+          if (!lote) return null
+          todos.push(...lote.items)
+          if (lote.siguiente == null) return todos
+          desde = lote.siguiente
+        }
+      },
+      /**
+       * Recursos que la app tiene abiertos: el shell los vigila en el pod y
+       * avisa con `pod-changed` en cuanto cambian, también desde otro equipo.
+       * Cada llamada reemplaza la anterior; `[]` deja de vigilar.
+       */
+      vigilar: (urls) => call(METHOD.ESPEJO, { op: 'vigilar', urls }),
+    },
     on(event, callback) {
       const set = listeners.get(event) ?? new Set()
       set.add(callback)
