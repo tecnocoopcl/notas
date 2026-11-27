@@ -91,6 +91,37 @@ class Separador extends WidgetType {
   }
 }
 
+// Tamaño natural de cada imagen ya vista, para reservarle el alto antes de
+// que cargue. Sin eso la línea crece al llegar la imagen y CodeMirror
+// reacomoda el scroll: era el "se pega" al desplazarse por una nota con
+// imágenes. Se recuerda entre sesiones (pocas cifras por imagen).
+const CLAVE_TAMANOS = 'notas:tamanos-imagen';
+const MAX_TAMANOS = 500;
+const tamanos = (() => {
+  try {
+    return new Map(JSON.parse(localStorage.getItem(CLAVE_TAMANOS) ?? '[]'));
+  } catch {
+    return new Map();
+  }
+})();
+let guardarTamanos = null;
+function recordarTamano(src, w, h) {
+  if (!w || !h) return;
+  const previo = tamanos.get(src);
+  if (previo && previo[0] === w && previo[1] === h) return;
+  tamanos.delete(src);
+  tamanos.set(src, [w, h]);
+  while (tamanos.size > MAX_TAMANOS) tamanos.delete(tamanos.keys().next().value);
+  clearTimeout(guardarTamanos);
+  guardarTamanos = setTimeout(() => {
+    try {
+      localStorage.setItem(CLAVE_TAMANOS, JSON.stringify([...tamanos]));
+    } catch {
+      /* sin localStorage, solo dura esta sesión */
+    }
+  }, 1000);
+}
+
 class Imagen extends WidgetType {
   constructor(src, alt) {
     super();
@@ -100,11 +131,22 @@ class Imagen extends WidgetType {
   eq(otro) {
     return otro.src === this.src && otro.alt === this.alt;
   }
-  toDOM() {
+  get estimatedHeight() {
+    return tamanos.get(this.src)?.[1] ?? -1;
+  }
+  toDOM(view) {
     const el = document.createElement('img');
     el.className = 'cm-vivo-imagen';
-    el.src = this.src;
     el.alt = this.alt;
+    el.decoding = 'async';
+    // Con ancho y alto el navegador reserva la proporción (CSS: height auto).
+    const t = tamanos.get(this.src);
+    if (t) [el.width, el.height] = t;
+    el.addEventListener('load', () => {
+      recordarTamano(this.src, el.naturalWidth, el.naturalHeight);
+      view.requestMeasure();
+    });
+    el.src = this.src;
     return el;
   }
 }
@@ -118,6 +160,13 @@ class Tabla extends WidgetType {
   }
   eq(otro) {
     return otro.fuente === this.fuente;
+  }
+  // Una fila de tabla mide ~44 px con el estilo de .cm-vivo-tabla; la de
+  // guiones no se ve. Sirve para que CodeMirror no la estime como una línea
+  // de texto y no reacomode el scroll al medirla de verdad.
+  get estimatedHeight() {
+    const filas = this.fuente.split('\n').filter((l) => l.trim()).length - 1;
+    return 16 + Math.max(filas, 1) * 44;
   }
   toDOM(view) {
     const el = document.createElement('div');
@@ -157,7 +206,9 @@ function decorar(view, obtener) {
   const decos = [];
   const wikilinks = [];
 
-  for (const { from, to } of view.visibleRanges) {
+  // Todo el viewport (lo visible más un margen que CodeMirror ya dibuja), no
+  // solo lo visible: así desplazarse no obliga a redecorar a cada paso.
+  for (const { from, to } of [view.viewport]) {
     // Los [[enlaces]] no son Markdown: se buscan a mano, línea por línea.
     for (let pos = from; pos <= to; ) {
       const l = state.doc.lineAt(pos);
@@ -320,16 +371,22 @@ export function vistaEnVivo(obtener) {
     class {
       constructor(view) {
         this.decorations = decorar(view, obtener);
+        this.viewport = view.viewport;
       }
       update(u) {
+        // `viewportChanged` también salta cuando solo se movió lo visible
+        // dentro del mismo viewport: ahí las decoraciones siguen sirviendo.
+        const otroViewport =
+          u.viewportChanged && (u.view.viewport.from !== this.viewport.from || u.view.viewport.to !== this.viewport.to);
         if (
           u.docChanged ||
-          u.viewportChanged ||
+          otroViewport ||
           u.selectionSet ||
           u.focusChanged ||
           syntaxTree(u.state) !== syntaxTree(u.startState)
         ) {
           this.decorations = decorar(u.view, obtener);
+          this.viewport = u.view.viewport;
         }
       }
     },

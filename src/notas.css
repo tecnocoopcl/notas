@@ -264,7 +264,7 @@ code { font-family: var(--esp-mono); font-size: 0.9em; }
 .cm-vivo-vineta { display: inline-block; width: 1.1em; color: var(--esp-text-muted); }
 .cm-vivo-casilla { margin: 0 0.45em 0 0; vertical-align: -2px; accent-color: var(--esp-accent); cursor: pointer; }
 .cm-vivo-hr { display: inline-block; width: 100%; vertical-align: middle; border-top: 1px solid var(--esp-border); }
-.cm-vivo-imagen { max-width: 100%; vertical-align: top; }
+.cm-vivo-imagen { max-width: 100%; height: auto; vertical-align: top; }
 .cm-vivo-tabla { padding: 6px 0; cursor: text; overflow-x: auto; font-family: var(--esp-font); line-height: 1.5; }
 .cm-vivo-tabla table { border-collapse: collapse; }
 .cm-vivo-tabla th, .cm-vivo-tabla td { padding: 6px 10px; border: 1px solid var(--esp-border); }

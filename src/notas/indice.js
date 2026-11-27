@@ -10,6 +10,7 @@ import { extraerEnlaces, nombreDe, resolverEnlace } from './wikilinks';
 // versión podría cachearlo en Aplicaciones/notas/.
 
 const CONCURRENCIA = 6;
+const LOTE_MS = 250;
 
 async function enParalelo(items, n, fn) {
   let i = 0;
@@ -39,19 +40,38 @@ export function useIndice(vault) {
         // Al recargar se conservan los enlaces ya conocidos mientras se releen.
         setEnlaces((previo) => new Map(rutas.map((r) => [r, previo.get(r) ?? []])));
         setEstado({ cargando: true, leidas: 0, total: rutas.length, error: null });
+        // Lo leído se aplica en lotes: un setEnlaces por nota rehacía el
+        // grafo de aristas y toda la app una vez por nota.
         let leidas = 0;
-        await enParalelo(rutas, CONCURRENCIA, async (r) => {
-          try {
-            const nota = await vault.leerNota(r);
-            if (cancelado || !nota) return;
-            const destinos = extraerEnlaces(nota.texto, r);
-            setEnlaces((m) => (m.has(r) ? new Map(m).set(r, destinos) : m));
-          } catch (err) {
-            console.warn(`No se pudo indexar ${r}: ${err.message}`);
-          }
-          if (!cancelado) setEstado((e) => ({ ...e, leidas: ++leidas }));
-        });
-        if (!cancelado) setEstado((e) => ({ ...e, cargando: false }));
+        let lote = new Map();
+        const aplicar = () => {
+          if (cancelado || !lote.size) return;
+          const listo = lote;
+          lote = new Map();
+          setEnlaces((m) => {
+            const nuevo = new Map(m);
+            for (const [r, destinos] of listo) if (nuevo.has(r)) nuevo.set(r, destinos);
+            return nuevo;
+          });
+          setEstado((e) => ({ ...e, leidas }));
+        };
+        const temporizador = setInterval(aplicar, LOTE_MS);
+        try {
+          await enParalelo(rutas, CONCURRENCIA, async (r) => {
+            try {
+              const nota = await vault.leerNota(r);
+              if (cancelado || !nota) return;
+              lote.set(r, extraerEnlaces(nota.texto, r));
+            } catch (err) {
+              console.warn(`No se pudo indexar ${r}: ${err.message}`);
+            }
+            leidas++;
+          });
+        } finally {
+          clearInterval(temporizador);
+        }
+        aplicar();
+        if (!cancelado) setEstado((e) => ({ ...e, leidas, cargando: false }));
       } catch (err) {
         if (!cancelado) setEstado({ cargando: false, leidas: 0, total: 0, error: err.message });
       }
@@ -61,7 +81,11 @@ export function useIndice(vault) {
     };
   }, [vault, version]);
 
-  const rutas = useMemo(() => [...enlaces.keys()].sort((a, b) => a.localeCompare(b, 'es')), [enlaces]);
+  // Mientras no cambie el conjunto de notas, `rutas` es el mismo arreglo: así
+  // no se rehacen las búsquedas del resolvedor ni las decoraciones del editor
+  // cada vez que se guarda una nota (eso solo cambia sus enlaces).
+  const claveRutas = useMemo(() => [...enlaces.keys()].sort((a, b) => a.localeCompare(b, 'es')).join('\n'), [enlaces]);
+  const rutas = useMemo(() => (claveRutas ? claveRutas.split('\n') : []), [claveRutas]);
 
   // Aristas resueltas: { origen, destino } con destino = ruta existente, o
   // { origen, fantasma } si apunta a una nota que todavía no existe.

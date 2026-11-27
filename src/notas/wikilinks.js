@@ -79,26 +79,52 @@ function cercania(a, b) {
   return n;
 }
 
+// Búsquedas por clave y por nombre, armadas una vez por lista de rutas. Con
+// miles de enlaces y de notas, recorrer `rutas` por cada enlace (lo de antes)
+// hacía cuadrático el índice y trababa la vista en vivo al desplazarse.
+const resolutores = new WeakMap();
+
+function resolutorDe(rutas) {
+  let r = resolutores.get(rutas);
+  if (r) return r;
+  const porClave = new Map();
+  const porNombre = new Map();
+  for (const ruta of rutas) {
+    const k = clave(ruta);
+    if (!porClave.has(k)) porClave.set(k, ruta);
+    const n = clave(nombreDe(ruta));
+    const lista = porNombre.get(n);
+    if (lista) lista.push(ruta);
+    else porNombre.set(n, [ruta]);
+  }
+  r = { porClave, porNombre };
+  resolutores.set(rutas, r);
+  return r;
+}
+
 // Resuelve un destino contra las rutas existentes. Devuelve la ruta (con .md)
-// o null si no hay ninguna nota que corresponda.
+// o null si no hay ninguna nota que corresponda. `rutas` conviene que sea
+// siempre el mismo arreglo mientras no cambie: sus búsquedas se reusan.
 export function resolverEnlace(destino, rutaOrigen, rutas) {
   if (!destino) return null;
   const buscado = clave(destino.replace(/^\/+/, ''));
+  const { porClave, porNombre } = resolutorDe(rutas);
 
   if (buscado.includes('/')) {
     // Primero relativo a la carpeta de la nota, después desde la raíz.
     const relativa = resolverRelativa(destino, carpetaDe(rutaOrigen));
     for (const candidata of [relativa && clave(relativa), buscado]) {
-      const hallada = candidata && rutas.find((r) => clave(r) === candidata);
+      const hallada = candidata && porClave.get(candidata);
       if (hallada) return hallada;
     }
     // Obsidian también acepta un sufijo de ruta: [[Sub/Nota]] → "A/Sub/Nota.md".
-    const sufijo = rutas.filter((r) => clave(r).endsWith(`/${buscado}`));
+    // Solo las del mismo nombre pueden terminar así.
+    const mismoNombre = porNombre.get(buscado.split('/').pop()) ?? [];
+    const sufijo = mismoNombre.filter((r) => clave(r).endsWith(`/${buscado}`));
     return masCercana(sufijo, rutaOrigen);
   }
 
-  const mismas = rutas.filter((r) => clave(nombreDe(r)) === buscado);
-  return masCercana(mismas, rutaOrigen);
+  return masCercana(porNombre.get(buscado) ?? [], rutaOrigen);
 }
 
 // Entre varias con el mismo nombre: la de la misma carpeta, si no la que más

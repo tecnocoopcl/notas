@@ -52,3 +52,16 @@ test('textoDeEnlace usa la ruta solo si el nombre se repite', () => {
   assert.equal(textoDeEnlace('Inicio.md', rutas), 'Inicio');
   assert.equal(textoDeEnlace('Ideas/Proyecto.md', rutas), 'Ideas/Proyecto');
 });
+
+test('resolverEnlace ve las notas nuevas en una lista nueva de rutas', () => {
+  const antes = ['A.md'];
+  assert.equal(resolverEnlace('B', 'A.md', antes), null);
+  assert.equal(resolverEnlace('B', 'A.md', [...antes, 'Sub/B.md']), 'Sub/B.md');
+});
+
+test('resolverEnlace no es cuadrático con muchas notas', () => {
+  const muchas = Array.from({ length: 20000 }, (_, i) => `Carpeta ${i % 50}/Nota ${i}.md`);
+  const inicio = performance.now();
+  for (let i = 0; i < 20000; i++) resolverEnlace(`Nota ${i}`, 'Inicio.md', muchas);
+  assert.ok(performance.now() - inicio < 1000);
+});
