@@ -49,6 +49,12 @@ export interface Espacio {
    * este equipo y alimentan lo que Inicio muestra del día.
    */
   actividad(options: { tipo: string; n?: number }): Promise<void>
+  /** IA cooperativa mediada por el shell. Requiere `ia: true`. Desde SDK 0.6.0. */
+  ia: {
+    conversar(id: string, mensajes: Array<{ role: 'user' | 'assistant'; content: string }>): Promise<void>
+    detener(id: string): Promise<void>
+    onEvento(callback: (evento: IaEvento) => void): () => void
+  }
   /**
    * `theme-changed` llega al conectar y cada vez que el socio cambia el tema; la
    * SDK ya lo aplicó al documento (ver `applyTheme`). Quien se suscribe tarde
@@ -57,6 +63,10 @@ export interface Espacio {
   on(event: 'session-changed', callback: (value: unknown) => void): () => void
   on(event: 'theme-changed', callback: (value: EspacioTheme) => void): () => void
 }
+
+export type IaEvento =
+  | { id: string; tipo: 'texto'; texto: string }
+  | { id: string; tipo: 'estado'; estado: { estado: string; espera_estimada_s?: number; reintentar_en_s?: number } }
 
 /** El tema del socio en espacio (ADR-034). */
 export interface EspacioTheme {

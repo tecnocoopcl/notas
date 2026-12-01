@@ -123,13 +123,13 @@ export function buildApi(port, hello) {
     else entry.reject(new EspacioError(frame.e?.name ?? 'EspacioError', frame.e?.message ?? 'Error', frame.e?.status))
   })
 
-  function call(method, args, transfer = []) {
+  function call(method, args, transfer = [], timeout = TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
       const id = nextId++
       const timer = setTimeout(() => {
         pending.delete(id)
         reject(new EspacioError('EspacioTimeout', `Sin respuesta a ${method}`))
-      }, TIMEOUT_MS)
+      }, timeout)
       pending.set(id, { resolve, reject, timer })
       port.postMessage({ id, t: FRAME.REQUEST, m: method, a: args }, transfer)
     })
@@ -223,6 +223,17 @@ export function buildApi(port, hello) {
      * Un shell anterior a la SDK 0.3.0 responde «método desconocido»: tolerarlo.
      */
     actividad: (options) => call(METHOD.ACTIVIDAD, options),
+    /** IA cooperativa mediada por el shell. Requiere `ia: true`. */
+    ia: {
+      conversar: (id, mensajes) => call(METHOD.IA_CONVERSAR, { id, mensajes }, [], 11 * 60 * 1000),
+      detener: (id) => call(METHOD.IA_DETENER, { id }),
+      onEvento(callback) {
+        const set = listeners.get(EVENT.IA) ?? new Set()
+        set.add(callback)
+        listeners.set(EVENT.IA, set)
+        return () => set.delete(callback)
+      },
+    },
     on(event, callback) {
       const set = listeners.get(event) ?? new Set()
       set.add(callback)

@@ -60,9 +60,30 @@ export function anotarActividad(tipo, n = 1) {
 
 // window.confirm no funciona en el iframe de espacio (no tiene allow-modals):
 // devuelve null sin avisar, que es peor que un error.
-export async function confirmar(message, { title, confirmLabel = 'Borrar' } = {}) {
-  if (espacio()) return Boolean(await espacio().ui.confirm({ title, message, confirmLabel, danger: true }));
+export async function confirmar(message, { title, confirmLabel = 'Borrar', danger = true } = {}) {
+  if (espacio()) return Boolean(await espacio().ui.confirm({ title, message, confirmLabel, danger }));
   return window.confirm(message);
+}
+
+/** El historial del asistente queda en el Pod; el servicio de IA no lo persiste por Notas. */
+export async function leerHistorialAsistente(raizApp) {
+  try {
+    const res = await podFetch(`${raizApp}asistente.json`, { headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' }, cache: 'no-store' });
+    if (!res.ok) return [];
+    const valor = await res.json();
+    return Array.isArray(valor?.turnos) ? valor.turnos.slice(-20) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function guardarHistorialAsistente(raizApp, turnos) {
+  const res = await podFetch(`${raizApp}asistente.json`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version: 1, turnos: turnos.slice(-20) }, null, 2),
+  });
+  if (!res.ok) throw new Error(`No se pudo guardar la conversación (${res.status}).`);
 }
 
 // Se llama una vez antes de montar la app: completa el login si volvemos del

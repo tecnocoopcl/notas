@@ -1,5 +1,11 @@
 # Changelog
 
+## Sin publicar
+
+- Asistente contextual dentro de Espacio: selección local y revisable de notas,
+  conversación mediante la IA cooperativa, historial en el Pod y aprobación
+  individual de enlaces propuestos.
+
 Todos los cambios relevantes de este proyecto se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
