@@ -473,6 +473,7 @@ function Vault({ raices, sesion }) {
         <Asistente
           vault={vault}
           rutas={indice.rutas}
+          aristas={indice.aristas}
           actual={actual}
           raizApp={raices.app}
           onAprobar={aprobarEnlace}
