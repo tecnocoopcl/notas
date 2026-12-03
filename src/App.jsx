@@ -13,6 +13,8 @@ import { Avisos } from './componentes/Avisos';
 import { borrarBorrador, borrarBorradoresBajo } from './notas/borradores';
 import { Buscador } from './componentes/Buscador';
 import { Atajos, MOD } from './componentes/Atajos';
+import { Asistente } from './componentes/Asistente';
+import { agregarWikilink, textoWikilink } from './notas/asistente';
 
 const RECIENTES = 20; // notas recordadas para el buscador (Cmd/Ctrl+O)
 
@@ -65,7 +67,7 @@ function Vault({ raices, sesion }) {
   const [config, setConfig] = useState(null);
   const [modo, setModo] = useState('leer');
   const [dialogo, setDialogo] = useState(null);
-  const [panel, setPanel] = useState(null); // 'buscador' | 'atajos'
+  const [panel, setPanel] = useState(null); // 'buscador' | 'atajos' | 'asistente'
   // En pantallas angostas el lateral se superpone: parte cerrado y se cierra
   // al abrir una nota.
   const angosta = () => window.matchMedia('(max-width: 700px)').matches;
@@ -223,6 +225,34 @@ function Vault({ raices, sesion }) {
     }
   }
 
+  async function aprobarEnlace(propuesta) {
+    if (propuesta.origen === actual) {
+      await control.current?.guardarYa();
+      if (control.current && !control.current.sincronizada()) {
+        throw new Error('La nota de origen tiene cambios que todavía no se sincronizan. Inténtalo nuevamente en un momento.');
+      }
+    }
+    const wikilink = textoWikilink(propuesta, indice.rutas);
+    const ok = await confirmar(
+      `La IA propone agregar ${wikilink} al final de «${propuesta.origen}».\n\n${propuesta.justificacion ?? 'Sin justificación.'}`,
+      { title: 'Revisar enlace propuesto', confirmLabel: 'Agregar enlace', danger: false }
+    );
+    if (!ok) return false;
+    const nota = await vault.leerNota(propuesta.origen);
+    if (!nota) throw new Error(`«${propuesta.origen}» ya no existe.`);
+    const cambio = agregarWikilink(nota.texto, wikilink);
+    if (!cambio.cambio) {
+      avisar('Ese enlace ya estaba en la nota.');
+      return false;
+    }
+    await vault.guardarNota(propuesta.origen, cambio.texto, { etag: nota.etag });
+    indice.actualizar(propuesta.origen, cambio.texto);
+    if (propuesta.origen === actual) await control.current?.recargar();
+    await refrescarHasta(propuesta.origen);
+    avisar(`Se agregó ${wikilink} a «${propuesta.origen}».`);
+    return true;
+  }
+
   const acciones = {
     alternar,
     nuevaNota: (carpeta = '') =>
@@ -376,6 +406,11 @@ function Vault({ raices, sesion }) {
             )}
             {ruta.vista === 'grafo' && 'Grafo'}
           </h1>
+          {sesion.embebida && window.__espacio?.capabilities?.ia === true && (
+            <button type="button" className="boton asistente-abrir" onClick={() => setPanel('asistente')}>
+              Asistente
+            </button>
+          )}
           {ruta.vista === 'grafo' && (
             <button type="button" className="icono-boton" title="Cerrar grafo (Esc)" aria-label="Cerrar grafo" onClick={cerrarGrafo}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
@@ -434,6 +469,17 @@ function Vault({ raices, sesion }) {
         />
       )}
       {panel === 'atajos' && <Atajos onClose={() => setPanel(null)} />}
+      {panel === 'asistente' && (
+        <Asistente
+          vault={vault}
+          rutas={indice.rutas}
+          aristas={indice.aristas}
+          actual={actual}
+          raizApp={raices.app}
+          onAprobar={aprobarEnlace}
+          onClose={() => setPanel(null)}
+        />
+      )}
       <Avisos />
     </div>
   );

@@ -50,13 +50,41 @@ export interface Espacio {
    */
   actividad(options: { tipo: string; n?: number }): Promise<void>
   /**
+   * IA cooperativa mediada por el shell (ADR-044). Desde SDK 0.6.0.
+   *
+   * Solo para apps del catálogo de la cooperativa que declaren `ia: true`, con
+   * un socio que haya entrado: el pedido va firmado con su cuenta y la IA
+   * registra quién pidió y cuántos tokens (no el texto). Por pedido: hasta 40
+   * mensajes y 60 000 caracteres, el último del socio; hasta 2 pedidos a la
+   * vez y 12 por minuto. Errores: `EspacioDenied` (sin capacidad, sin sesión o
+   * sin acuerdo), `EspacioInvalid`, `EspacioRateLimited`, `EspacioTimeout`,
+   * `IaError` y `NetworkError`.
+   */
+  ia: {
+    conversar(id: string, mensajes: Array<{ role: 'user' | 'assistant'; content: string }>): Promise<void>
+    detener(id: string): Promise<void>
+    onEvento(callback: (evento: IaEvento) => void): () => void
+  }
+  /** Copia local del pod que guarda el shell (ADR-040). Desde SDK 0.5.0. */
+  espejo: {
+    leer(url: string): Promise<{ texto: string; etag: string | null } | null>
+    leerTodo(url: string): Promise<{ url: string; texto: string; etag: string | null }[] | null>
+    vigilar(urls: string[]): Promise<void>
+  }
+  /**
    * `theme-changed` llega al conectar y cada vez que el socio cambia el tema; la
    * SDK ya lo aplicó al documento (ver `applyTheme`). Quien se suscribe tarde
    * recibe el último al suscribirse.
    */
   on(event: 'session-changed', callback: (value: unknown) => void): () => void
   on(event: 'theme-changed', callback: (value: EspacioTheme) => void): () => void
+  /** Cambió algo en el pod que la app puede leer. Desde SDK 0.5.0. */
+  on(event: 'pod-changed', callback: (value: { urls: string[] }) => void): () => void
 }
+
+export type IaEvento =
+  | { id: string; tipo: 'texto'; texto: string }
+  | { id: string; tipo: 'estado'; estado: { estado: string; espera_estimada_s?: number; reintentar_en_s?: number } }
 
 /** El tema del socio en espacio (ADR-034). */
 export interface EspacioTheme {

@@ -23,6 +23,9 @@ misma build funciona suelta (con su propio login Solid) y alojada en
   +1…9), por eso nueva nota y grafo usan Alt.
 - El árbol se recarga al volver a la pestaña y con el botón ⟳ (que además
   relee todas las notas para el índice de enlaces).
+- Dentro de Espacio, un asistente busca contexto localmente, deja revisar qué
+  notas se enviarán a la IA cooperativa y presenta relaciones como propuestas.
+  Cada enlace se confirma por separado antes de escribirlo en el Pod.
 
 ## Dónde se guarda cada cosa
 
@@ -32,6 +35,20 @@ Según la convención de carpetas de espacio (ADR-016 y ADR-017):
 |---|---|
 | Las notas (`.md`) y sus carpetas | `<pod>/Documentos/` |
 | Preferencias: última nota, carpetas desplegadas | `<pod>/Aplicaciones/notas/config.json` |
+| Historial del asistente | `<pod>/Aplicaciones/notas/asistente.json` |
+
+El asistente usa la IA de la cooperativa a través de Espacio (SDK 0.6.0,
+ADR-044 de espacio), desde Espacio 3.0.0-beta.16, y necesita una cuenta de
+socio:
+
+- Notas lee el Markdown con la sesión existente y busca el contexto en el
+  navegador, leyendo como mucho 150 notas: la abierta, las enlazadas con ella
+  y las que nombran la pregunta primero.
+- Solo se envía el contenido de las notas que la persona deja marcadas en ese
+  pedido; las respuestas anteriores no se reenvían.
+- Espacio firma el pedido con la cuenta del socio. La IA registra quién pidió
+  y cuántos tokens, no el texto, y no puede usar la sesión para entrar al Pod.
+- El historial se guarda con el ETag, así que dos equipos no se pisan.
 
 Las notas son documentos del socio: se ven en Archivos y se pueden abrir
 también con escribir. Notas solo muestra carpetas y archivos `.md`; lo demás

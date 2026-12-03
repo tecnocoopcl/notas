@@ -6,6 +6,7 @@ import {
   fetch as solidFetch,
 } from '@inrupt/solid-client-authn-browser';
 import { getPodUrlAll, getSolidDataset, getThing, getUrlAll } from '@inrupt/solid-client';
+import { fusionarHistorial } from '../notas/asistente.js';
 
 // Dos formas de tener sesión, como música y por-hacer:
 //
@@ -60,9 +61,46 @@ export function anotarActividad(tipo, n = 1) {
 
 // window.confirm no funciona en el iframe de espacio (no tiene allow-modals):
 // devuelve null sin avisar, que es peor que un error.
-export async function confirmar(message, { title, confirmLabel = 'Borrar' } = {}) {
-  if (espacio()) return Boolean(await espacio().ui.confirm({ title, message, confirmLabel, danger: true }));
+export async function confirmar(message, { title, confirmLabel = 'Borrar', danger = true } = {}) {
+  if (espacio()) return Boolean(await espacio().ui.confirm({ title, message, confirmLabel, danger }));
   return window.confirm(message);
+}
+
+/** El historial del asistente queda en el Pod; la IA no guarda el texto de los pedidos. */
+async function leerHistorial(raizApp) {
+  const res = await podFetch(`${raizApp}asistente.json`, { headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' }, cache: 'no-store' });
+  if (res.status === 404) return { turnos: [], etag: null };
+  if (!res.ok) throw new Error(`No se pudo leer la conversación guardada (${res.status}).`);
+  const valor = await res.json().catch(() => null);
+  return { turnos: Array.isArray(valor?.turnos) ? valor.turnos.slice(-20) : [], etag: res.headers.get('ETag') };
+}
+
+export async function leerHistorialAsistente(raizApp) {
+  try {
+    return (await leerHistorial(raizApp)).turnos;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Agrega un turno sin pisar lo que otro equipo haya guardado: escribe con el
+ * ETag leído y, si el archivo cambió entre medio (412), relee y vuelve a unir.
+ * Devuelve el historial que quedó en el Pod.
+ */
+export async function agregarTurnoAsistente(raizApp, turno) {
+  for (let intento = 0; intento < 3; intento++) {
+    const { turnos, etag } = await leerHistorial(raizApp);
+    const siguientes = fusionarHistorial(turnos, [turno]);
+    const res = await podFetch(`${raizApp}asistente.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...(etag ? { 'If-Match': etag } : { 'If-None-Match': '*' }) },
+      body: JSON.stringify({ version: 1, turnos: siguientes }, null, 2),
+    });
+    if (res.ok) return siguientes;
+    if (res.status !== 412) throw new Error(`No se pudo guardar la conversación (${res.status}).`);
+  }
+  throw new Error('La conversación cambió en otro equipo mientras se guardaba. Vuelve a abrir el asistente.');
 }
 
 // Se llama una vez antes de montar la app: completa el login si volvemos del

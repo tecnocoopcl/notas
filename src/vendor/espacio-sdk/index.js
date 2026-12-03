@@ -97,6 +97,9 @@ export function applyTheme(value, root = globalThis.document?.documentElement) {
  * probar `espacioFetch` con un `MessageChannel` real de Node, sin necesitar
  * `window`/`document`: no es parte de la API pública pensada para consumidores.
  */
+/** Un poco más que el tope del shell (10 min), para que corte él primero. */
+const IA_TIMEOUT_MS = 11 * 60 * 1000
+
 export function buildApi(port, hello) {
   let nextId = 1
   const pending = new Map()
@@ -123,13 +126,13 @@ export function buildApi(port, hello) {
     else entry.reject(new EspacioError(frame.e?.name ?? 'EspacioError', frame.e?.message ?? 'Error', frame.e?.status))
   })
 
-  function call(method, args, transfer = []) {
+  function call(method, args, transfer = [], timeout = TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
       const id = nextId++
       const timer = setTimeout(() => {
         pending.delete(id)
         reject(new EspacioError('EspacioTimeout', `Sin respuesta a ${method}`))
-      }, TIMEOUT_MS)
+      }, timeout)
       pending.set(id, { resolve, reject, timer })
       port.postMessage({ id, t: FRAME.REQUEST, m: method, a: args }, transfer)
     })
@@ -223,6 +226,57 @@ export function buildApi(port, hello) {
      * Un shell anterior a la SDK 0.3.0 responde «método desconocido»: tolerarlo.
      */
     actividad: (options) => call(METHOD.ACTIVIDAD, options),
+    /**
+     * IA cooperativa mediante el shell (ADR-044): la mini-app no obtiene red
+     * general ni credenciales. Solo apps del catálogo de la cooperativa con
+     * `ia: true`, y con una sesión de socio: el shell firma el pedido con ella
+     * y pide acuerdo antes del primer envío. Texto y fases llegan por
+     * `ia.onEvento`. El shell corta un pedido a los 10 minutos; si aun así no
+     * contesta, la SDK lo detiene antes de rechazar.
+     */
+    ia: {
+      conversar: (id, mensajes) =>
+        call(METHOD.IA_CONVERSAR, { id, mensajes }, [], IA_TIMEOUT_MS).catch((error) => {
+          if (error?.name === 'EspacioTimeout') call(METHOD.IA_DETENER, { id }).catch(() => {})
+          throw error
+        }),
+      detener: (id) => call(METHOD.IA_DETENER, { id }),
+      onEvento(callback) {
+        const set = listeners.get(EVENT.IA) ?? new Set()
+        set.add(callback)
+        listeners.set(EVENT.IA, set)
+        return () => set.delete(callback)
+      },
+    },
+    /**
+     * La copia local del pod que guarda el shell (ADR-040): leer de ahí es
+     * instantáneo. Es caché: para escribir, `fetch` con el ETag, como siempre.
+     * Devuelven null cuando el shell no tiene copia de esa URL; un shell
+     * anterior a la SDK 0.5.0 responde «método desconocido». En los dos casos
+     * la app lee del pod.
+     */
+    espejo: {
+      /** `{ texto, etag }` de un recurso, o null. */
+      leer: (url) => call(METHOD.ESPEJO, { op: 'leer', url }),
+      /** `[{ url, texto, etag }]` de todo lo que hay bajo un contenedor, o null. */
+      async leerTodo(url) {
+        const todos = []
+        let desde = 0
+        for (;;) {
+          const lote = await call(METHOD.ESPEJO, { op: 'leerTodo', url, desde })
+          if (!lote) return null
+          todos.push(...lote.items)
+          if (lote.siguiente == null) return todos
+          desde = lote.siguiente
+        }
+      },
+      /**
+       * Recursos que la app tiene abiertos: el shell los vigila en el pod y
+       * avisa con `pod-changed` en cuanto cambian, también desde otro equipo.
+       * Cada llamada reemplaza la anterior; `[]` deja de vigilar.
+       */
+      vigilar: (urls) => call(METHOD.ESPEJO, { op: 'vigilar', urls }),
+    },
     on(event, callback) {
       const set = listeners.get(event) ?? new Set()
       set.add(callback)
