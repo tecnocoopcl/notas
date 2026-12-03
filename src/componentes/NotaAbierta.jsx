@@ -22,7 +22,7 @@ import { nombreDe } from '../notas/wikilinks';
 // sincronizar, se recupera.
 //
 // El padre la monta con key={ruta}. `control` expone guardarYa(),
-// sincronizada() y descartar() para renombrar o borrar sin carreras.
+// sincronizada(), recargar() y descartar() para cambios externos sin carreras.
 
 const SINCRONIZAR_TRAS = 10_000;
 const GUARDAR_LOCAL_TRAS = 300;
@@ -246,6 +246,7 @@ export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear
     () => ({
       guardarYa,
       sincronizada: () => !sucia.current,
+      recargar,
       descartar() {
         descartada.current = true;
         clearTimeout(tSincronizar.current);

@@ -1,5 +1,12 @@
 # Changelog
 
+## Sin publicar
+
+- Asistente contextual dentro de Espacio 3.0.0-beta.16 o posterior, con
+  cuenta de socio: selección local y revisable de notas, conversación mediante
+  la IA cooperativa (SDK 0.6.0), historial en el Pod y aprobación individual de
+  enlaces propuestos. Solo se envían las notas marcadas en cada pedido.
+
 Todos los cambios relevantes de este proyecto se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).

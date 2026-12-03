@@ -6,7 +6,7 @@
  * que el shell que las aloja.
  */
 
-export const SDK_VERSION = '0.5.0'
+export const SDK_VERSION = '0.6.0'
 
 /** Orígenes desde los que un shell legítimo puede abrir el canal. */
 export const SHELL_ORIGINS = Object.freeze([
@@ -43,6 +43,10 @@ export const METHOD = Object.freeze({
    * Desde SDK 0.5.0.
    */
   ESPEJO: 'espejo',
+  /** Conversar con la IA cooperativa. Requiere `ia: true`. Desde SDK 0.6.0. */
+  IA_CONVERSAR: 'ia.conversar',
+  /** Detener una conversación iniciada por esta app. Desde SDK 0.6.0. */
+  IA_DETENER: 'ia.detener',
 })
 
 /** Eventos que el shell manda a la app (`espacio.on`). */
@@ -60,6 +64,8 @@ export const EVENT = Object.freeze({
    * que la app vigila (ADR-040). Desde SDK 0.5.0.
    */
   POD_CHANGED: 'pod-changed',
+  /** Texto o estado incremental de una conversación con la IA. Desde SDK 0.6.0. */
+  IA: 'ia',
 })
 
 /**

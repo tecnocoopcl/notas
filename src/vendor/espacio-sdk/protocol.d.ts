@@ -16,11 +16,14 @@ export declare const METHOD: {
   readonly NOTIFICAR: 'notificar'
   readonly ACTIVIDAD: 'actividad'
   readonly ESPEJO: 'espejo'
+  readonly IA_CONVERSAR: 'ia.conversar'
+  readonly IA_DETENER: 'ia.detener'
 }
 export declare const EVENT: {
   readonly SESSION_CHANGED: 'session-changed'
   readonly THEME_CHANGED: 'theme-changed'
   readonly POD_CHANGED: 'pod-changed'
+  readonly IA: 'ia'
 }
 export declare const THEME_VARIABLES: readonly string[]
 export declare const MAX_RESPONSE_BYTES: number
