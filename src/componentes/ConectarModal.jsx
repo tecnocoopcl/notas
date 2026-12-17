@@ -37,7 +37,10 @@ export function ConectarModal({ onClose }) {
           type="text"
           inputMode="url"
           autoComplete="url"
-          spellCheck="false"
+          spellCheck="true"
+          autocorrect= "on"
+          autocapitalize= "sentences"
+          inputmode= "text"
           required
           value={entrada}
           onChange={(e) => setEntrada(e.target.value)}
