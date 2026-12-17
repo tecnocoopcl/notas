@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from './Modal';
-import { construirPedido, interpretarRespuesta, ordenarContexto } from '../notas/asistente';
-import { guardarHistorialAsistente, leerHistorialAsistente } from '../pod/solid';
+import { construirPedido, describirEstado, interpretarRespuesta, ordenarContexto, priorizarRutas } from '../notas/asistente';
+import { agregarTurnoAsistente, leerHistorialAsistente } from '../pod/solid';
+
+const SIN_ESPACIO = 'El asistente funciona dentro de Espacio 3.0.0-beta.16 o posterior, con tu cuenta de la cooperativa.';
 
 const espacio = () => window.__espacio ?? null;
 
-export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose }) {
+export function Asistente({ vault, rutas, aristas = [], actual, raizApp, onAprobar, onClose }) {
   const [consulta, setConsulta] = useState('');
   const [contexto, setContexto] = useState([]);
   const [seleccionadas, setSeleccionadas] = useState(() => new Set());
@@ -17,8 +19,13 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
   const [buscando, setBuscando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [aprobadas, setAprobadas] = useState(() => new Set());
+  const [leidas, setLeidas] = useState(null);
   const pedidoRef = useRef(null);
   const crudoRef = useRef('');
+  // Detener no termina el pedido al tiro: conversar se resuelve después, con
+  // lo que alcanzó a llegar, y eso no se interpreta ni se guarda.
+  const detenidoRef = useRef(false);
+  const abiertoRef = useRef(true);
 
   useEffect(() => {
     leerHistorialAsistente(raizApp).then(setTurnos);
@@ -33,11 +40,11 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
         crudoRef.current += evento.texto;
         setCrudo(crudoRef.current);
       } else if (evento.tipo === 'estado') {
-        const nombre = evento.estado?.estado ?? 'preparando';
-        setEstado(nombre === 'durmiendo' ? 'Despertando la IA cooperativa…' : 'La IA está preparando la respuesta…');
+        setEstado(describirEstado(evento.estado));
       }
     });
     return () => {
+      abiertoRef.current = false;
       quitar();
       if (pedidoRef.current) void api.detener(pedidoRef.current);
     };
@@ -49,10 +56,14 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
     setBuscando(true);
     setError('');
     try {
+      const vecinas = aristas.flatMap((a) => (a.origen === actual && a.destino ? [a.destino] : a.destino === actual ? [a.origen] : []));
+      const porLeer = priorizarRutas(rutas, pregunta, actual, vecinas);
       const notas = [];
-      for (let i = 0; i < rutas.length; i += 6) {
-        const lote = await Promise.all(rutas.slice(i, i + 6).map(async (ruta) => ({ ruta, ...(await vault.leerNota(ruta)) })));
+      setLeidas({ n: 0, total: porLeer.length, de: rutas.length });
+      for (let i = 0; i < porLeer.length && abiertoRef.current; i += 6) {
+        const lote = await Promise.all(porLeer.slice(i, i + 6).map(async (ruta) => ({ ruta, ...(await vault.leerNota(ruta)) })));
         notas.push(...lote.filter((nota) => typeof nota.texto === 'string'));
+        setLeidas((l) => l && { ...l, n: Math.min(l.total, i + 6) });
       }
       const ordenadas = ordenarContexto(notas, pregunta, actual);
       setContexto(ordenadas);
@@ -62,19 +73,21 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
       setError(`No se pudo buscar en tus notas: ${err.message}`);
     } finally {
       setBuscando(false);
+      setLeidas(null);
     }
   }
 
   async function enviar() {
     const api = espacio()?.ia;
     if (!api) {
-      setError('El asistente está disponible dentro de Espacio 0.6 o posterior.');
+      setError(SIN_ESPACIO);
       return;
     }
     const notas = contexto.filter((nota) => seleccionadas.has(nota.ruta));
     if (!notas.length) return setError('Elige al menos una nota para dar contexto.');
     const id = crypto.randomUUID();
     pedidoRef.current = id;
+    detenidoRef.current = false;
     crudoRef.current = '';
     setCrudo('');
     setRespuesta(null);
@@ -82,22 +95,28 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
     setEstado('Enviando el contexto seleccionado…');
     setEnviando(true);
     try {
-      const mensajes = [
-        ...turnos.slice(-2).flatMap((turno) => [
-          { role: 'user', content: turno.consulta },
-          { role: 'assistant', content: turno.crudo.slice(0, 6_000) },
-        ]),
-        { role: 'user', content: construirPedido(consulta.trim(), notas) },
-      ];
-      await api.conversar(id, mensajes);
-      const interpretada = interpretarRespuesta(crudoRef.current, notas);
-      setRespuesta(interpretada);
-      const siguientes = [...turnos, { fecha: new Date().toISOString(), consulta: consulta.trim(), contexto: notas.map((n) => n.ruta), crudo: crudoRef.current, respuesta: interpretada }].slice(-20);
-      setTurnos(siguientes);
-      guardarHistorialAsistente(raizApp, siguientes).catch((err) => setError(err.message));
+      // Solo las notas marcadas ahora: las respuestas anteriores citan notas
+      // que el socio aprobó en otro momento y no se vuelven a mandar.
+      await api.conversar(id, [{ role: 'user', content: construirPedido(consulta.trim(), notas) }]);
+      if (detenidoRef.current) {
+        setEstado('Respuesta detenida.');
+        return;
+      }
       setEstado('');
+      let interpretada;
+      try {
+        interpretada = interpretarRespuesta(crudoRef.current, notas);
+      } catch (err) {
+        // Se deja a la vista el texto tal como llegó.
+        setError(`${err.message} Abajo está el texto tal como llegó; prueba de nuevo.`);
+        return;
+      }
+      setRespuesta(interpretada);
+      const turno = { fecha: new Date().toISOString(), consulta: consulta.trim(), contexto: notas.map((n) => n.ruta), crudo: crudoRef.current, respuesta: interpretada };
+      setTurnos((t) => [...t, turno].slice(-20));
+      agregarTurnoAsistente(raizApp, turno).then((guardados) => abiertoRef.current && setTurnos(guardados), (err) => setError(err.message));
     } catch (err) {
-      setError(err.message);
+      setError(mensajeDeError(err));
       setEstado('');
     } finally {
       setEnviando(false);
@@ -106,9 +125,10 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
   }
 
   async function detener() {
-    if (pedidoRef.current) await espacio()?.ia?.detener(pedidoRef.current);
-    setEstado('Respuesta detenida.');
-    setEnviando(false);
+    if (!pedidoRef.current) return;
+    detenidoRef.current = true;
+    setEstado('Deteniendo…');
+    await espacio()?.ia?.detener(pedidoRef.current);
   }
 
   async function aprobar(propuesta) {
@@ -123,7 +143,7 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
   return (
     <Modal wrapperClassName="modal asistente-modal" backdropClassName="modal-fondo" contentClassName="modal-contenido asistente" titleId="asistente-titulo" onClose={onClose}>
       <header className="asistente-cabecera">
-        <div><h2 id="asistente-titulo">Conversar sobre tus notas</h2><p>El contexto se busca en este dispositivo. Solo se envían las notas que apruebes.</p></div>
+        <div><h2 id="asistente-titulo">Conversar sobre tus notas</h2><p>El contexto se busca en este dispositivo. Solo se envían a la IA de la cooperativa las notas que marques, con tu cuenta de socio.</p></div>
         <button type="button" className="icono-boton" aria-label="Cerrar asistente" onClick={onClose}>×</button>
       </header>
 
@@ -135,14 +155,15 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
       <div className="acciones asistente-acciones">
         <button type="button" className="boton" onClick={buscarContexto} disabled={buscando || enviando || !consulta.trim()}>{buscando ? 'Buscando…' : 'Buscar contexto'}</button>
       </div>
+      {leidas && <p className="tenue pequeno">Leyendo {leidas.n} de {leidas.total} notas{leidas.total < leidas.de ? ` (las ${leidas.total} más cercanas a la nota abierta y a tu pregunta, de ${leidas.de})` : ''}…</p>}
 
       {contexto.length > 0 && (
         <section className="asistente-contexto">
           <h3>Contexto que se enviará</h3>
-          <p className="tenue pequeno">Revisa la selección. Se enviará el contenido de las notas marcadas a ia.tecnocooperativa.cl, recortado si supera el límite de contexto.</p>
+          <p className="tenue pequeno">Revisa la selección. Se enviará el contenido de las notas marcadas a la IA de la cooperativa, recortado si supera el límite de contexto. La IA registra que pediste y cuánto, no el texto; la respuesta puede equivocarse.</p>
           <ul>{contexto.map((nota) => <li key={nota.ruta}><label><input type="checkbox" checked={seleccionadas.has(nota.ruta)} onChange={() => setSeleccionadas((s) => { const n = new Set(s); if (n.has(nota.ruta)) n.delete(nota.ruta); else n.add(nota.ruta); return n; })} /><span>{nota.ruta}</span></label></li>)}</ul>
           <div className="acciones">
-            {enviando ? <button type="button" className="boton" onClick={detener}>Detener</button> : <button type="button" className="boton primario" onClick={enviar}>Enviar {seleccionadas.size} {seleccionadas.size === 1 ? 'nota' : 'notas'}</button>}
+            {enviando ? <button type="button" className="boton" onClick={detener} disabled={detenidoRef.current}>Detener</button> : <button type="button" className="boton primario" onClick={enviar}>Enviar {seleccionadas.size} {seleccionadas.size === 1 ? 'nota' : 'notas'}</button>}
           </div>
         </section>
       )}
@@ -152,6 +173,20 @@ export function Asistente({ vault, rutas, actual, raizApp, onAprobar, onClose })
       {error && <p className="error asistente-error" role="alert">{error}</p>}
     </Modal>
   );
+}
+
+/** Los errores de la IA con nombre, en palabras del socio. */
+function mensajeDeError(err) {
+  switch (err?.name) {
+    case 'EspacioRateLimited':
+      return 'Hay demasiados pedidos a la IA seguidos. Espera un momento y prueba de nuevo.';
+    case 'EspacioTimeout':
+      return 'La IA tardó demasiado en responder. Prueba de nuevo en un rato.';
+    case 'EspacioUnknownMethod':
+      return SIN_ESPACIO;
+    default:
+      return err?.message ?? 'No se pudo hablar con la IA.';
+  }
 }
 
 function Resultado({ respuesta, aprobadas, onAprobar }) {

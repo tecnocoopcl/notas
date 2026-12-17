@@ -1,6 +1,8 @@
 import { textoDeEnlace } from './wikilinks.js';
 
 const MAX_NOTAS = 6;
+/** Notas que se leen del Pod para buscar contexto: con un vault grande no se lee todo. */
+export const MAX_LEER = 150;
 const MAX_CONTEXTO = 18_000;
 const MAX_POR_NOTA = 4_500;
 
@@ -38,6 +40,55 @@ function apariciones(texto, palabra) {
   return total;
 }
 
+/**
+ * Qué notas leer para buscar contexto, sin leerlas: primero la abierta, luego
+ * las que la abierta enlaza o que la enlazan, luego las que nombran algún
+ * término de la consulta en su ruta, y el resto en orden, hasta `max`.
+ */
+export function priorizarRutas(rutas, consulta, actual = null, vecinas = [], max = MAX_LEER) {
+  const palabras = terminos(consulta);
+  const enRuta = (ruta) => palabras.some((p) => normalizar(ruta).includes(p));
+  const vistas = new Set();
+  const orden = [];
+  const poner = (ruta) => {
+    if (ruta && !vistas.has(ruta) && rutas.includes(ruta)) {
+      vistas.add(ruta);
+      orden.push(ruta);
+    }
+  };
+  poner(actual);
+  vecinas.forEach(poner);
+  rutas.filter(enRuta).forEach(poner);
+  rutas.forEach(poner);
+  return orden.slice(0, max);
+}
+
+/** Lo que se muestra mientras la IA de la cooperativa despierta (estados de medio). */
+export function describirEstado(estado) {
+  switch (estado?.estado) {
+    case 'despertando':
+      return `Encendiendo el PC de la cooperativa…${estado.espera_estimada_s ? ` unos ${estado.espera_estimada_s} s` : ''}`;
+    case 'arrancando':
+      return 'Cargando el modelo…';
+    case 'respondiendo':
+      return 'La IA está escribiendo…';
+    default:
+      return 'Esperando a la IA de la cooperativa…';
+  }
+}
+
+/**
+ * Une el historial guardado en el Pod (quizá escrito desde otro equipo) con el
+ * turno nuevo, sin repetir y en orden de fecha. Quedan los últimos 20.
+ */
+export function fusionarHistorial(guardados, nuevos) {
+  const porClave = new Map();
+  for (const turno of [...guardados, ...nuevos]) {
+    if (turno && typeof turno.fecha === 'string') porClave.set(`${turno.fecha}\u0000${turno.consulta}`, turno);
+  }
+  return [...porClave.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(-20);
+}
+
 export function construirPedido(consulta, notas) {
   let usados = 0;
   const contexto = [];
@@ -73,7 +124,13 @@ export function interpretarRespuesta(texto, notasPermitidas) {
   const inicio = limpio.indexOf('{');
   const fin = limpio.lastIndexOf('}');
   if (inicio < 0 || fin <= inicio) throw new Error('La IA no devolvió una respuesta estructurada.');
-  const valor = JSON.parse(limpio.slice(inicio, fin + 1));
+  let valor;
+  try {
+    valor = JSON.parse(limpio.slice(inicio, fin + 1));
+  } catch {
+    throw new Error('La respuesta de la IA llegó incompleta o con otro formato.');
+  }
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) throw new Error('La IA no devolvió una respuesta estructurada.');
   const porRuta = new Map(notasPermitidas.map((nota) => [nota.ruta, nota.texto]));
   const permitidas = new Set(porRuta.keys());
   const propuestas = (Array.isArray(valor.propuestas) ? valor.propuestas : []).filter(

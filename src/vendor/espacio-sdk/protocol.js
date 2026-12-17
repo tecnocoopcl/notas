@@ -37,6 +37,12 @@ export const METHOD = Object.freeze({
   NOTIFICAR: 'notificar',
   /** Contar algo hecho en la app (capacidad `activity`; ADR-030). Desde SDK 0.3.0. */
   ACTIVIDAD: 'actividad',
+  /**
+   * Leer de la copia local del pod que guarda el shell, y vigilar recursos
+   * (ADR-040). `{ op: 'leer' | 'leerTodo' | 'vigilar', url?, urls?, desde? }`.
+   * Desde SDK 0.5.0.
+   */
+  ESPEJO: 'espejo',
   /** Conversar con la IA cooperativa. Requiere `ia: true`. Desde SDK 0.6.0. */
   IA_CONVERSAR: 'ia.conversar',
   /** Detener una conversación iniciada por esta app. Desde SDK 0.6.0. */
@@ -52,6 +58,12 @@ export const EVENT = Object.freeze({
    * y cada vez que cambia. Desde SDK 0.4.0 la SDK lo aplica sola al documento.
    */
   THEME_CHANGED: 'theme-changed',
+  /**
+   * Cambió algo en el pod que esta app puede leer: `{ urls }`. Llega por lo
+   * que escribe espacio (otras apps, Claude) y por los avisos del pod de lo
+   * que la app vigila (ADR-040). Desde SDK 0.5.0.
+   */
+  POD_CHANGED: 'pod-changed',
   /** Texto o estado incremental de una conversación con la IA. Desde SDK 0.6.0. */
   IA: 'ia',
 })

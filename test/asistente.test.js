@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { agregarWikilink, construirPedido, interpretarRespuesta, ordenarContexto, textoWikilink } from '../src/notas/asistente.js';
+import { agregarWikilink, construirPedido, describirEstado, fusionarHistorial, interpretarRespuesta, ordenarContexto, priorizarRutas, textoWikilink } from '../src/notas/asistente.js';
 
 const notas = [
   { ruta: 'Personajes/Constanza.md', texto: 'Constanza conserva una cinta sin etiqueta.' },
@@ -41,5 +41,31 @@ describe('asistente contextual', () => {
     const primero = agregarWikilink('# Constanza\n', '[[Capilla]]');
     assert.equal(primero.texto, '# Constanza\n\n[[Capilla]]\n');
     assert.equal(agregarWikilink(primero.texto, '[[Capilla]]').cambio, false);
+  });
+});
+
+describe('asistente: lectura acotada, estados e historial', () => {
+  it('lee primero la abierta, sus vecinas y las que nombran la pregunta, con tope', () => {
+    const rutas = ['A.md', 'B.md', 'Campana.md', 'D.md', 'E.md'];
+    assert.deepEqual(priorizarRutas(rutas, 'la campana', 'D.md', ['E.md', 'Fuera.md'], 4), ['D.md', 'E.md', 'Campana.md', 'A.md']);
+  });
+
+  it('describe los estados de medio', () => {
+    assert.match(describirEstado({ estado: 'despertando', espera_estimada_s: 40 }), /Encendiendo.*40 s/);
+    assert.match(describirEstado({ estado: 'arrancando' }), /modelo/);
+  });
+
+  it('une el historial de otro equipo sin repetir y deja 20', () => {
+    const t = (i) => ({ fecha: `2026-12-02T10:${String(i).padStart(2, '0')}:00Z`, consulta: `q${i}` });
+    const guardados = Array.from({ length: 20 }, (_, i) => t(i));
+    const unido = fusionarHistorial(guardados, [t(19), t(30)]);
+    assert.equal(unido.length, 20);
+    assert.equal(unido.at(-1).consulta, 'q30');
+    assert.equal(unido.filter((x) => x.consulta === 'q19').length, 1);
+  });
+
+  it('un JSON cortado da un error legible', () => {
+    assert.throws(() => interpretarRespuesta('{"respuesta": "a", }', notas), /incompleta/);
+    assert.throws(() => interpretarRespuesta('sin json', notas), /estructurada/);
   });
 });
