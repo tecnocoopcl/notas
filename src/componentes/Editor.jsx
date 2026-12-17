@@ -96,6 +96,14 @@ export function Editor({ texto, externo, ruta, rutas, resolver, vivo = false, on
         extensions: [
           basicSetup,
           EditorView.lineWrapping,
+          // Corrector ortográfico y autocorrección del navegador o del
+          // teclado del celular, en castellano.
+          EditorView.contentAttributes.of({
+            spellcheck: 'true',
+            autocorrect: 'on',
+            autocapitalize: 'sentences',
+            lang: 'es',
+          }),
           markdown({ base: markdownLanguage, codeLanguages: languages }),
           autocompletion({ override: [sugerirNotas], icons: false }),
           // Atajos de formato (ver Atajos.jsx). Los de la app (Mod-E, Mod-G…)
