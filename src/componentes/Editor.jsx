@@ -14,6 +14,7 @@ import {
   insertarWikilink,
 } from '../notas/formato';
 import { vistaEnVivo } from './vivo';
+import { plegarEncabezados } from './plegar';
 
 // Editor Markdown (CodeMirror 6). No controlado: el texto inicial se carga al
 // montar (el padre lo vuelve a montar con `key` al cambiar de nota) y cada
@@ -135,6 +136,7 @@ export function Editor({ texto, externo, ruta, rutas, resolver, vivo = false, on
               return true;
             },
           }),
+          plegarEncabezados,
           tema,
           modoVivo.current.of(vivo ? vistaEnVivo(() => props.current) : []),
         ],
