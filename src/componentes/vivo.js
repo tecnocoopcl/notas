@@ -153,6 +153,55 @@ class Imagen extends WidgetType {
 
 const marked = new Marked({ gfm: true });
 
+const ICONO_AMPLIAR =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICONO_CERRAR =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
+// Una tabla ancha no cabe en la columna de la nota: se abre sola, a toda la
+// ventana, con la fila de encabezado fija al bajar. Es solo para leerla; para
+// editarla se vuelve a la nota (Esc o el botón cerrar).
+function tablaCompleta(tabla, origen) {
+  if (!tabla) return;
+  const capa = document.createElement('div');
+  capa.className = 'tabla-completa';
+  capa.setAttribute('role', 'dialog');
+  capa.setAttribute('aria-modal', 'true');
+  capa.setAttribute('aria-label', 'Tabla a pantalla completa');
+  const cerrar = document.createElement('button');
+  cerrar.type = 'button';
+  cerrar.className = 'icono-boton tabla-completa-cerrar';
+  cerrar.title = 'Cerrar (Esc)';
+  cerrar.setAttribute('aria-label', 'Cerrar');
+  cerrar.innerHTML = ICONO_CERRAR;
+  const marco = document.createElement('div');
+  marco.className = 'tabla-completa-marco';
+  marco.tabIndex = 0;
+  marco.append(tabla.cloneNode(true));
+  capa.append(cerrar, marco);
+
+  function salir() {
+    document.removeEventListener('keydown', alTeclear, true);
+    capa.remove();
+    origen?.focus();
+  }
+  function alTeclear(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      salir();
+    } else if (e.key === 'Tab') {
+      // El foco no sale de la capa: solo hay el botón y la tabla.
+      e.preventDefault();
+      (document.activeElement === cerrar ? marco : cerrar).focus();
+    }
+  }
+  cerrar.addEventListener('click', salir);
+  document.addEventListener('keydown', alTeclear, true);
+  document.body.append(capa);
+  marco.focus();
+}
+
 class Tabla extends WidgetType {
   constructor(fuente) {
     super();
@@ -172,7 +221,26 @@ class Tabla extends WidgetType {
     const el = document.createElement('div');
     el.className = 'cm-vivo-tabla';
     // Una nota puede venir de otro: todo HTML pasa por DOMPurify.
-    el.innerHTML = DOMPurify.sanitize(marked.parse(this.fuente));
+    const desliza = document.createElement('div');
+    desliza.className = 'cm-vivo-tabla-desliza';
+    // `ancho`: al menos la columna de texto, para que una tabla angosta quede
+    // alineada con los párrafos y una ancha se abra hacia ambos lados.
+    const ancho = document.createElement('div');
+    ancho.className = 'cm-vivo-tabla-ancho';
+    ancho.innerHTML = DOMPurify.sanitize(marked.parse(this.fuente));
+    desliza.append(ancho);
+    const ampliar = document.createElement('button');
+    ampliar.type = 'button';
+    ampliar.className = 'icono-boton cm-vivo-tabla-ampliar';
+    ampliar.title = 'Ver tabla a pantalla completa';
+    ampliar.setAttribute('aria-label', 'Ver tabla a pantalla completa');
+    ampliar.innerHTML = ICONO_AMPLIAR;
+    ampliar.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    ampliar.addEventListener('click', () => tablaCompleta(el.querySelector('table'), ampliar));
+    el.append(desliza, ampliar);
     // Clic en la tabla: el cursor entra y se ve el Markdown para editarla.
     el.addEventListener('mousedown', (e) => {
       e.preventDefault();
