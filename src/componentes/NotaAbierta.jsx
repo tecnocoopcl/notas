@@ -188,10 +188,53 @@ export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear
 
   const guardarYa = useCallback(() => guardar(), [guardar]);
 
+  const comprobarExterno = useCallback(async () => {
+    if (descartada.current || enviando.current != null) return;
+
+    const nota = await vault.leerNota(ruta);
+    if (!nota) return;
+
+    // El pod ya contiene exactamente lo que vemos aquí.
+    if (nota.texto === texto.current) {
+      etag.current = nota.etag;
+      original.current = nota.texto;
+
+      if (sucia.current) {
+        sucia.current = false;
+        borrarBorrador(base, ruta);
+        setEstado('sincronizada');
+      }
+      return;
+    }
+
+    // Hay escritura local pendiente. Solo hay conflicto si también cambió
+    // la versión del pod sobre la que comenzamos a escribir.
+    if (sucia.current) {
+      etag.current = nota.etag;
+
+      if (nota.texto !== original.current) {
+        setConflictoDeBorrador(false);
+        setEstado('conflicto');
+      }
+      return;
+    }
+
+    // No hay cambios locales: podemos adoptar la versión más reciente.
+    texto.current = nota.texto;
+    etag.current = nota.etag;
+    original.current = nota.texto;
+    actualizar(ruta, nota.texto);
+    setEstado('sincronizada');
+
+    // Remonta el editor para mostrar el texto nuevo.
+    setCarga({ estado: 'lista', version: Date.now() });
+  }, [vault, ruta, base, actualizar]);
+
   useImperativeHandle(
     control,
     () => ({
       guardarYa,
+      comprobarExterno,
       sincronizada: () => !sucia.current,
       recargar,
       descartar() {
@@ -202,7 +245,7 @@ export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear
         borrarBorrador(base, ruta);
       },
     }),
-    [guardarYa, base, ruta]
+    [guardarYa, comprobarExterno, base, ruta]
   );
 
   // Al salir de la nota (otra nota, otra vista) se sincroniza lo pendiente.
@@ -284,14 +327,14 @@ export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear
             <p>
               {conflictoDeBorrador
                 ? 'Había cambios tuyos sin sincronizar en este equipo, pero la nota también cambió en el pod desde otro lado.'
-                : 'Esta nota cambió en el pod (otro dispositivo u otra pestaña) desde que la abriste.'}
+                : 'Esta nota cambió en el pod desde que la abriste. Las versiones no se combinarán automáticamente.'}
             </p>
             <div className="acciones">
               <button type="button" className="boton" onClick={recargar}>
                 Descartar mis cambios y recargar
               </button>
               <button type="button" className="boton peligro" onClick={() => guardar({ forzar: true })}>
-                Sobrescribir con mi versión
+                Reemplazar todo el documento del POD
               </button>
             </div>
           </div>
