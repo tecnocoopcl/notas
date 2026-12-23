@@ -143,10 +143,21 @@ function Vault({ raices, sesion }) {
   // volver a la pestaña.
   useEffect(() => {
     function alVolver() {
-      if (document.visibilityState === 'visible') recargarArbol();
+      if (document.visibilityState !== 'visible') return;
+
+      recargarArbol();
+
+      const comprobacion = control.current?.comprobarExterno?.();
+      if (comprobacion) {
+        comprobacion.catch((err) => {
+          avisar(`No se pudo comprobar si la nota cambió: ${err.message}`, 'error');
+        });
+      }
     }
+
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('focus', alVolver);
+
     return () => {
       document.removeEventListener('visibilitychange', alVolver);
       window.removeEventListener('focus', alVolver);
