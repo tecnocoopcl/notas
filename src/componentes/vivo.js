@@ -5,9 +5,8 @@ import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { partirWikilink } from '../notas/wikilinks';
 
-// Vista previa en vivo para el modo lectura: la nota se ve renderizada y se
-// puede editar ahí mismo. Es el mismo editor que el modo edición, con
-// decoraciones encima: la sintaxis Markdown se oculta salvo en las líneas
+// Vista en vivo: la nota se ve renderizada y se edita ahí mismo. Es un editor
+// de Markdown con decoraciones encima: la sintaxis Markdown se oculta salvo en las líneas
 // donde está el cursor, así lo que se escribe nunca pasa por una conversión y
 // la nota queda tal cual.
 //
@@ -215,7 +214,7 @@ class Tabla extends WidgetType {
   // de texto y no reacomode el scroll al medirla de verdad.
   get estimatedHeight() {
     const filas = this.fuente.split('\n').filter((l) => l.trim()).length - 1;
-    return 16 + Math.max(filas, 1) * 44;
+    return 24 + Math.max(filas, 1) * 44;
   }
   toDOM(view) {
     const el = document.createElement('div');
@@ -267,12 +266,26 @@ function seleccionToca(state, from, to) {
   return state.selection.ranges.some((r) => r.to >= from && r.from <= to);
 }
 
+// Aire después de cada bloque, con las medidas de Escribir (ver .cm-vivo-fin-*
+// en notas.css). Un salto de línea simple sigue siendo el mismo párrafo.
+const AIRE = { h1: 12, h2: 10, h3: 8, bloque: 14, item: 4 };
+const BLOQUES = new Set(['Paragraph', 'BulletList', 'OrderedList', 'Blockquote', 'FencedCode', 'CodeBlock']);
+
+function aireDe(nodo) {
+  if (nodo.name === 'ListItem') return 'item';
+  if (nodo.node.parent?.name !== 'Document') return null;
+  if (BLOQUES.has(nodo.name)) return 'bloque';
+  const titulo = /^(?:ATX|Setext)Heading(\d)$/.exec(nodo.name);
+  return titulo ? `h${Math.min(Number(titulo[1]), 3)}` : null;
+}
+
 function decorar(view, obtener) {
   const { state } = view;
   const activas = lineasActivas(state, view.hasFocus);
   const activa = (pos) => activas.has(state.doc.lineAt(pos).number);
   const decos = [];
   const wikilinks = [];
+  const aires = new Map(); // inicio de la última línea del bloque → clave de AIRE
 
   // Todo el viewport (lo visible más un margen que CodeMirror ya dibuja), no
   // solo lo visible: así desplazarse no obliga a redecorar a cada paso.
@@ -301,6 +314,13 @@ function decorar(view, obtener) {
       enter(nodo) {
         const { name } = nodo;
         if (enWikilink(nodo.from, nodo.to)) return false;
+
+        const aire = aireDe(nodo);
+        if (aire) {
+          const ultima = state.doc.lineAt(nodo.to).from;
+          // Donde terminan dos (un elemento y su lista) queda el mayor, sin sumarse.
+          if (!(AIRE[aires.get(ultima)] >= AIRE[aire])) aires.set(ultima, aire);
+        }
 
         const titulo = /^(ATX|Setext)Heading(\d)$/.exec(name);
         if (titulo) {
@@ -386,6 +406,7 @@ function decorar(view, obtener) {
       },
     });
   }
+  for (const [pos, aire] of aires) decos.push(linea(`cm-vivo-fin-${aire}`).range(pos));
   return Decoration.set(decos, true);
 }
 

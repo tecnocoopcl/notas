@@ -65,7 +65,6 @@ function Vault({ raices, sesion }) {
   const [contenidos, setContenidos] = useState(() => new Map());
   const [expandidas, setExpandidas] = useState(() => new Set());
   const [config, setConfig] = useState(null);
-  const [modo, setModo] = useState('leer');
   const [dialogo, setDialogo] = useState(null);
   const [panel, setPanel] = useState(null); // 'buscador' | 'atajos' | 'asistente'
   // En pantallas angostas el lateral se superpone: parte cerrado y se cierra
@@ -191,7 +190,6 @@ function Vault({ raices, sesion }) {
     else if ((e.altKey && !mod && tecla === 'n') || (mod && !e.altKey && !e.shiftKey && tecla === 'n'))
       accion = () => acciones.nuevaNota(actual ? carpetaDe(actual) : '');
     else if (mod && !e.altKey && tecla === 's') accion = () => control.current?.guardarYa();
-    else if (mod && !e.altKey && !e.shiftKey && tecla === 'e') accion = () => setModo((m) => (m === 'editar' ? 'leer' : 'editar'));
     // ⌘G es "buscar siguiente" en Chrome y no llega a la página: Alt+G.
     else if ((e.altKey && !mod && tecla === 'g') || (mod && !e.altKey && !e.shiftKey && tecla === 'g'))
       accion = () => (ruta.vista === 'grafo' ? cerrarGrafo() : navegar('/grafo'));
@@ -442,16 +440,6 @@ function Vault({ raices, sesion }) {
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
             </button>
           )}
-          {ruta.vista === 'nota' && (
-            <div className="modo" role="group" aria-label="Modo">
-              <button type="button" aria-pressed={modo === 'editar'} onClick={() => setModo('editar')} title="Editar (Ctrl/Cmd+E)">
-                Editar
-              </button>
-              <button type="button" aria-pressed={modo === 'leer'} onClick={() => setModo('leer')} title="Leer (Ctrl/Cmd+E)">
-                Leer
-              </button>
-            </div>
-          )}
         </header>
 
         {ruta.vista === 'nota' && (
@@ -460,7 +448,6 @@ function Vault({ raices, sesion }) {
             vault={vault}
             ruta={actual}
             indice={indice}
-            modo={modo}
             control={control}
             onSeguirEnlace={seguirEnlace}
             onCrear={(r) => crearNota(r).catch((err) => avisar(err.message, 'error'))}

@@ -8,8 +8,8 @@ import { Grafo } from './Grafo';
 import { Link, hrefNota } from '../ruta';
 import { nombreDe } from '../notas/wikilinks';
 
-// Una nota abierta: la lee del pod y la muestra en edición o lectura (vista
-// previa en vivo, que también se puede editar).
+// Una nota abierta: la lee del pod y la muestra renderizada y
+// editable a la vez (ver vivo.js).
 //
 // Guardado en dos tiempos:
 //   1. Cada cambio queda al instante en este equipo (borradores.js).
@@ -36,7 +36,7 @@ const ETIQUETAS = {
   error: 'Sin conexión con el pod · reintentando',
 };
 
-export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear, control }) {
+export function NotaAbierta({ vault, ruta, indice, onSeguirEnlace, onCrear, control }) {
   const [carga, setCarga] = useState({ estado: 'cargando' });
   // sincronizada | local | sincronizando | conflicto | error
   const [estado, setEstado] = useState('sincronizada');
@@ -357,7 +357,6 @@ export function NotaAbierta({ vault, ruta, indice, modo, onSeguirEnlace, onCrear
           ruta={ruta}
           rutas={indice.rutas}
           resolver={indice.resolver}
-          vivo={modo === 'leer'}
           onChange={onChange}
           onSeguirEnlace={onSeguirEnlace}
         />

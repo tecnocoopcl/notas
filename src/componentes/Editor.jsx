@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorView, basicSetup } from 'codemirror';
 import { keymap } from '@codemirror/view';
-import { Compartment, EditorState, Prec, Transaction } from '@codemirror/state';
+import { EditorState, Prec, Transaction } from '@codemirror/state';
 import { indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
@@ -27,9 +27,8 @@ import { plegarEncabezados } from './plegar';
 // Claude): se aplica solo la parte distinta, sin perder cursor ni scroll, y no
 // se avisa como cambio propio.
 //
-// Con `vivo` (modo lectura) la nota se ve renderizada y se sigue pudiendo
-// editar (ver vivo.js); un clic en un enlace lo sigue. Cambiar de modo no
-// vuelve a montar el editor: se conservan el cursor y el historial.
+// La nota se ve renderizada y se edita ahí mismo (ver vivo.js); un clic en un
+// enlace lo sigue.
 
 const tema = EditorView.theme({
   '&': { height: '100%', fontSize: '16px', backgroundColor: 'transparent', color: 'var(--esp-text)' },
@@ -60,10 +59,9 @@ function enlaceEn(view, pos) {
   return null;
 }
 
-export function Editor({ texto, externo, ruta, rutas, resolver, vivo = false, onChange, onSeguirEnlace }) {
+export function Editor({ texto, externo, ruta, rutas, resolver, onChange, onSeguirEnlace }) {
   const contenedor = useRef(null);
   const vista = useRef(null);
-  const modoVivo = useRef(null);
   // Los callbacks y la lista de rutas cambian sin recrear el editor.
   const props = useRef({});
   props.current = { ruta, rutas, resolver, onChange, onSeguirEnlace };
@@ -89,7 +87,6 @@ export function Editor({ texto, externo, ruta, rutas, resolver, vivo = false, on
       };
     }
 
-    modoVivo.current = new Compartment();
     const view = new EditorView({
       parent: contenedor.current,
       state: EditorState.create({
@@ -107,7 +104,7 @@ export function Editor({ texto, externo, ruta, rutas, resolver, vivo = false, on
           }),
           markdown({ base: markdownLanguage, codeLanguages: languages }),
           autocompletion({ override: [sugerirNotas], icons: false }),
-          // Atajos de formato (ver Atajos.jsx). Los de la app (Mod-E, Mod-G…)
+          // Atajos de formato (ver Atajos.jsx). Los de la app (Mod-O, Mod-S…)
           // los atrapa App antes de que lleguen aquí.
           Prec.high(
             keymap.of([
@@ -138,7 +135,7 @@ export function Editor({ texto, externo, ruta, rutas, resolver, vivo = false, on
           }),
           plegarEncabezados,
           tema,
-          modoVivo.current.of(vivo ? vistaEnVivo(() => props.current) : []),
+          vistaEnVivo(() => props.current),
         ],
       }),
     });
@@ -148,12 +145,6 @@ export function Editor({ texto, externo, ruta, rutas, resolver, vivo = false, on
     // Solo al montar: el texto inicial no se vuelve a aplicar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    vista.current?.dispatch({
-      effects: modoVivo.current.reconfigure(vivo ? vistaEnVivo(() => props.current) : []),
-    });
-  }, [vivo]);
 
   useEffect(() => {
     const view = vista.current;

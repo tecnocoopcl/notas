@@ -13,8 +13,15 @@ y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Eliminado
+
+- Los modos Editar y Leer, sus botones y el atajo Ctrl/Cmd+E: la nota siempre
+  se ve renderizada y se edita ahí mismo.
+
 ### Cambiado
 
+- Más aire después de títulos, párrafos, listas, citas, código y
+  tablas, con las mismas medidas de Escribir.
 - La paleta es la de espacio (ADR-034 de espacio): `tema.css` viene con la
   SDK 0.4.0 y reemplaza la copia de la paleta que tenía la app. Dentro de espacio se
   aplica el tema que eligió el socio (claro, oscuro, alto contraste), no el del
