@@ -21,7 +21,7 @@ y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 ### Cambiado
 
 - Más aire después de títulos, párrafos, listas, citas, código y
-  tablas, con las mismas medidas de Escribir.
+  tablas, con las mismas medidas de Escribir. Cada Enter separa párrafos.
 - La paleta es la de espacio (ADR-034 de espacio): `tema.css` viene con la
   SDK 0.4.0 y reemplaza la copia de la paleta que tenía la app. Dentro de espacio se
   aplica el tema que eligió el socio (claro, oscuro, alto contraste), no el del

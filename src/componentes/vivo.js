@@ -267,7 +267,9 @@ function seleccionToca(state, from, to) {
 }
 
 // Aire después de cada bloque, con las medidas de Escribir (ver .cm-vivo-fin-*
-// en notas.css). Un salto de línea simple sigue siendo el mismo párrafo.
+// en notas.css). Cada Enter separa, aunque para Markdown un salto simple siga
+// siendo el mismo párrafo. Si después viene una línea en blanco no se suma
+// nada: esa línea ya es el espacio.
 const AIRE = { h1: 12, h2: 10, h3: 8, bloque: 14, item: 4 };
 const BLOQUES = new Set(['Paragraph', 'BulletList', 'OrderedList', 'Blockquote', 'FencedCode', 'CodeBlock']);
 
@@ -320,6 +322,9 @@ function decorar(view, obtener) {
           const ultima = state.doc.lineAt(nodo.to).from;
           // Donde terminan dos (un elemento y su lista) queda el mayor, sin sumarse.
           if (!(AIRE[aires.get(ultima)] >= AIRE[aire])) aires.set(ultima, aire);
+          if (name === 'Paragraph') {
+            for (let l = state.doc.lineAt(nodo.from); l.from < ultima; l = state.doc.line(l.number + 1)) aires.set(l.from, aire);
+          }
         }
 
         const titulo = /^(ATX|Setext)Heading(\d)$/.exec(name);
@@ -406,7 +411,11 @@ function decorar(view, obtener) {
       },
     });
   }
-  for (const [pos, aire] of aires) decos.push(linea(`cm-vivo-fin-${aire}`).range(pos));
+  for (const [pos, aire] of aires) {
+    const { number } = state.doc.lineAt(pos);
+    if (number < state.doc.lines && !state.doc.line(number + 1).text.trim()) continue;
+    decos.push(linea(`cm-vivo-fin-${aire}`).range(pos));
+  }
   return Decoration.set(decos, true);
 }
 
